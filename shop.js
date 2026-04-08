@@ -7,23 +7,32 @@ const PRODUCTS = {
 function getBasket() {
   try {
     const basket = localStorage.getItem("basket");
-    if (!basket) return [];
+    if (!basket) return {};
     const parsed = JSON.parse(basket);
-    return Array.isArray(parsed) ? parsed : [];
+    if (Array.isArray(parsed)) {
+      // Migrate from old array format to object format
+      const migrated = {};
+      parsed.forEach(product => {
+        migrated[product] = (migrated[product] || 0) + 1;
+      });
+      localStorage.setItem("basket", JSON.stringify(migrated));
+      return migrated;
+    }
+    return typeof parsed === 'object' && parsed !== null ? parsed : {};
   } catch (error) {
     console.warn("Error parsing basket from localStorage:", error);
-    return [];
+    return {};
   }
 }
 
 function addToBasket(product) {
   const basket = getBasket();
-  basket.push(product);
+  basket[product] = (basket[product] || 0) + 1;
   localStorage.setItem("basket", JSON.stringify(basket));
 }
 
 function clearBasket() {
-  localStorage.removeItem("basket");
+  localStorage.setItem("basket", JSON.stringify({}));
 }
 
 function renderBasket() {
@@ -32,16 +41,18 @@ function renderBasket() {
   const cartButtonsRow = document.querySelector(".cart-buttons-row");
   if (!basketList) return;
   basketList.innerHTML = "";
-  if (basket.length === 0) {
+  const productKeys = Object.keys(basket);
+  if (productKeys.length === 0) {
     basketList.innerHTML = "<li>No products in basket.</li>";
     if (cartButtonsRow) cartButtonsRow.style.display = "none";
     return;
   }
-  basket.forEach((product) => {
+  productKeys.forEach((product) => {
     const item = PRODUCTS[product];
+    const quantity = basket[product];
     if (item) {
       const li = document.createElement("li");
-      li.innerHTML = `<span class='basket-emoji'>${item.emoji}</span> <span>${item.name}</span>`;
+      li.innerHTML = `<span class='basket-emoji'>${item.emoji}</span> <span>${quantity}x ${item.name}</span>`;
       basketList.appendChild(li);
     }
   });
@@ -50,6 +61,10 @@ function renderBasket() {
 
 function renderBasketIndicator() {
   const basket = getBasket();
+  let totalItems = 0;
+  Object.values(basket).forEach(quantity => {
+    totalItems += quantity;
+  });
   let indicator = document.querySelector(".basket-indicator");
   if (!indicator) {
     const basketLink = document.querySelector(".basket-link");
@@ -58,8 +73,8 @@ function renderBasketIndicator() {
     indicator.className = "basket-indicator";
     basketLink.appendChild(indicator);
   }
-  if (basket.length > 0) {
-    indicator.textContent = basket.length;
+  if (totalItems > 0) {
+    indicator.textContent = totalItems;
     indicator.style.display = "flex";
   } else {
     indicator.style.display = "none";
